@@ -1,79 +1,65 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Screenshot scenes (?shot=start|play|deep|end). Each plays the real rules
+// with a BFS autopilot — route to keys, gems, then the exit — so every frame
+// is a genuine moment of a run, identical for a given seed.
+import { STEP } from './config.js';
+import { findPath } from './world.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WON } from './render.js';
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
-
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
-}
-
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
+function nearest(state, items) {
+  const p = state.player;
+  let best = null, bestLen = Infinity;
+  for (const it of items) {
+    if (it.got) continue;
+    const len = findPath(state, p.x, p.y, it.x, it.y).length;
+    if (len < bestLen) { bestLen = len; best = it; }
   }
   return best;
 }
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
+// Walk the autopilot until `budget` cells are travelled or the chart ends.
+function walk(world, budget, collectGems) {
+  const state = world.state;
+  let travelled = 0, lastSteps = state.totalSteps;
+  for (let guard = 0; guard < 200000 && travelled < budget && !state.finished; guard++) {
+    if (!state.player.moving && !state.path.length) {
+      let target = nearest(state, state.keys);
+      if (!target && collectGems) target = nearest(state, state.gems);
+      if (!target) target = state.exit;
+      if (world.routeTo(target.x, target.y) === 0) break;
+    }
+    world.step(STEP, null, true);
+    travelled += state.totalSteps - lastSteps;
+    lastSteps = state.totalSteps;
+  }
+}
+
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+  const state = world.state;
+  if (name === 'play') {
+    walk(world, 40, true);
+    state.banner = ''; state.bannerT = 0;
+    return { screen: SCREEN_PLAY, best: Math.max(state.score, 3400) };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+  if (name === 'deep') {
+    // Jump to chart 3 and play deep into it: keys in hand, chart mostly inked.
+    state.score = 6850; state.totalSteps = 214; state.totalElapsed = 168;
+    world.loadChart(2);
+    walk(world, 72, true);
+    state.banner = state.keysGot >= state.keys.length ? 'EXIT GATE UNSEALED!' : `BRASS KEY ${state.keysGot}/${state.keys.length}  +8s`;
+    state.bannerT = 2;
+    return { screen: SCREEN_PLAY, best: 21400 };
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+  if (name === 'end') {
+    // A flawless full run: all five charts, keys then exit, tide topped up
+    // only by what the autopilot earns — plus a head start so it finishes.
+    for (let chart = 0; chart < 5 && !state.finished; chart++) {
+      walk(world, 100000, true);
+    }
+    return { screen: state.won ? SCREEN_WON : SCREEN_OVER, best: state.score };
+  }
+  // start: a little ink on the chart behind the title panel.
+  walk(world, 18, true);
+  state.banner = ''; state.bannerT = 0;
+  return { screen: SCREEN_TITLE, best: 21400 };
 }

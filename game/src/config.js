@@ -1,61 +1,25 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
-
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+// TIDELOCK tuning: a cartographer's maze raced against a rising tide.
+// Logical field is 1280x720; the renderer scales it to any window.
+export const FIELD = { width: 1280, height: 720 };
 export const STEP = 1 / 60;
-
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
-
-export const LIVES = 3;
-
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
-
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
-
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
-
+// Maze board (left) and chart panel (right).
+export const BOARD = { x: 28, y: 96, w: 876, h: 596 };
+export const PANEL = { x: 928, y: 96, w: 324, h: 596 };
+// Five charts. Each is bigger, has more brass keys, and a tighter tide.
+export const LEVELS = [
+  { name: 'CHART 1 · SHALLOW REACH', cols: 15, rows: 11, keys: 2, gems: 6, sentries: 1, tide: 95 },
+  { name: 'CHART 2 · THE SALT STAIRS', cols: 17, rows: 12, keys: 2, gems: 8, sentries: 1, tide: 105 },
+  { name: 'CHART 3 · DROWNED ARCADE', cols: 19, rows: 13, keys: 3, gems: 9, sentries: 2, tide: 115 },
+  { name: 'CHART 4 · THE BRASS VAULTS', cols: 21, rows: 14, keys: 3, gems: 11, sentries: 2, tide: 125 },
+  { name: 'CHART 5 · TIDELOCK ITSELF', cols: 23, rows: 15, keys: 4, gems: 12, sentries: 3, tide: 140 },
+];
+export const PLAYER = { cellsPerSecond: 5.2, sprintMultiplier: 1.55, revealRadius: 2 };
+export const SCORE = { gem: 150, key: 400, chart: 1000, secondLeft: 10, stepPenalty: 2 };
+export const BONUS = { keySeconds: 8, gemSeconds: 3, sentryPenaltySeconds: 6 };
 export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+  ink: '#04121f', deep: '#07263d', floor: '#07263d', floorSeen: '#14719f',
+  wall: '#35e0ff', wallDim: '#17617f', brass: '#ffc53d', coral: '#ff4d6d',
+  mint: '#3dffb0', paper: '#f4fbff', muted: '#9fd4e8', violet: '#b388ff',
 };
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+export const BEST_KEY = 'tidelock.best';
